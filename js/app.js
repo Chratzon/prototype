@@ -604,7 +604,7 @@ function currentPlan(){
   return plan(ui.planId);
 }
 function pinSvg(color){
-  return `<svg viewBox="0 0 30 38" aria-hidden="true"><path d="M15 37c-1-3-3-5-5.5-6.5H5a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4h20a4 4 0 0 1 4 4v21.5a4 4 0 0 1-4 4h-4.5C18 32 16 34 15 37z" fill="${color}"/><g transform="rotate(-7 13 16)"><rect x="10" y="6" width="10" height="19" rx="1.6" fill="#fff"/><circle cx="17.6" cy="15.6" r="1.2" fill="${color}"/></g></svg>`;
+  return `<svg viewBox="0 0 30 38" aria-hidden="true"><path d="M15 37c-1-3-3-5-5.5-6.5H5a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4h20a4 4 0 0 1 4 4v21.5a4 4 0 0 1-4 4h-4.5C18 32 16 34 15 37z" fill="${color}"/><path d="M14 7.5H19.5a1 1 0 0 1 1 1V23a1 1 0 0 1-1 1H14Z" fill="#fff" fill-opacity=".5"/><path d="M9.5 7.600 16 6V25.5L9.5 23.900Z" fill="#fff" stroke="#fff" stroke-linejoin="round"/><circle cx="14" cy="16" r="1.2" fill="${color}"/></svg>`;
 }
 
 /* Tabelle */
