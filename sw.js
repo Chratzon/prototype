@@ -1,5 +1,7 @@
-/* doorku Service Worker: App-Shell offline verfügbar machen. Version erhöhen, wenn sich Dateien ändern. */
-const VERSION = 'doorku-v6';
+/* doorku Service Worker: App-Shell offline verfügbar machen.
+   Bei Änderungen VERSION erhöhen und in index.html dieselbe Zahl hinter ?v= setzen. */
+const V = '7';
+const VERSION = `doorku-v${V}`;
 const SHELL = [
   './',
   './index.html',
@@ -8,14 +10,18 @@ const SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
+  ...['css/app.css', 'css/akte.css', 'vendor/qrcode.js', 'js/app.js', 'js/akte.js', 'js/liste.js', 'js/demo.js', 'js/start.js'].map(f => `./${f}?v=${V}`),
+  './vendor/jsQR.js',
+  './vendor/fflate.js',
+  './vendor/read-excel-file.min.js',
   './vendor/pdf.min.js',
   './vendor/pdf.worker.min.js',
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  const fresh = SHELL.map(u => new Request(u, { cache: 'reload' }));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(fresh)).then(() => self.skipWaiting()));
 });
-
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
@@ -32,8 +38,8 @@ self.addEventListener('fetch', e => {
   // Seitenaufruf: erst Netz (neueste Version), offline aus dem Cache
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req)
-        .then(res => { const copy = res.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return res; })
+      fetch(req, { cache: 'no-cache' })
+        .then(res => { if (!res.ok) return res; const copy = res.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return res; })
         .catch(() => caches.match('./index.html'))
     );
     return;
