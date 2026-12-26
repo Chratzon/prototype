@@ -11,7 +11,7 @@ window.addEventListener('hashchange',()=>{ui.pub=publicUrlCode();if(S)render();}
   migrate(S);save();
   ui.pub=publicUrlCode();
   setOnline();render();
-  try{navigator.storage?.persist?.()}catch(e){}
+  try{navigator.storage?.persist?.()?.catch(()=>{})}catch(e){}
   if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&!framed){
     try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
   }
