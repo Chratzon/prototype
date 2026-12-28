@@ -1,6 +1,6 @@
 /* doorku Service Worker: App-Shell offline verfügbar machen.
    Bei Änderungen VERSION erhöhen und in index.html dieselbe Zahl hinter ?v= setzen. */
-const V = '8';
+const V = '9';
 const VERSION = `doorku-v${V}`;
 const SHELL = [
   './',

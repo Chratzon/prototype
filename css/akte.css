@@ -152,3 +152,4 @@ button.linkrow:hover{background:var(--surface-2)}
 .widebtn{display:none}@media(min-width:820px){.widebtn{display:inline-flex}.listfab{display:none}.sortrow{flex-wrap:wrap}}
 .chk>b{white-space:nowrap}
 @page{margin:14mm}
+.waits{display:block;margin-top:3px;font-size:12.5px;color:var(--amber-text)}.waits.bad{color:var(--coral-text)}

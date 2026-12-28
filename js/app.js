@@ -24,9 +24,9 @@ const GRID_F=['nr','name','floor','room','type','fire','width','height','wall','
 const PLAN_KEYS=['type','fire','width','height','wall','maul','hand','maker'];
 function defaultParts(d){
   const two=/2-flg/.test(d.type||''),slide=/Schiebe/.test(d.type||'');
-  const l=[[two?'Türblatt (Gang- und Standflügel)':'Türblatt',1],['Zarge',1]];
-  if(!slide)l.push(['Bänder',two?6:3],['Schloss',1],['Drückergarnitur',1],['Profilzylinder',1]);
-  else l.push(['Laufschiene',1],['Griffmuschel',2]);
+  const leaf=[two?'Türblatt (Gang- und Standflügel)':'Türblatt',1],l=[['Zarge',1]];
+  if(!slide)l.push(['Bänder',two?6:3],leaf,['Schloss',1],['Drückergarnitur',1],['Profilzylinder',1]);
+  else l.push(['Laufschiene',1],leaf,['Griffmuschel',2]);
   if(d.fire&&d.fire!=='ohne')l.push(['Obentürschließer',two?2:1]);
   if(two&&d.fire&&d.fire!=='ohne')l.push(['Schließfolgeregler',1]);
   if(/RS/.test(d.fire||''))l.push(['Bodendichtung',two?2:1]);
@@ -777,7 +777,7 @@ const A={
   edit(){ui.editing=true;render();},
   cancelEdit(){ui.editing=false;render();},
   setCond(el){const d=door(ui.doorId);if(!d||d.condition===el.dataset.k)return;const o=d.condition;d.condition=el.dataset.k;log(d,'change',`Zustand geändert: „${o||'–'}“ → „${d.condition}“`);save();render();toast(`Zustand: ${d.condition}`);},
-  partCycle(el){const d=door(el.dataset.door),x=d?.parts.find(p=>p.id===el.dataset.id);if(!x)return;const o=x.state,n=PART_STATES[(PART_STATES.indexOf(o)+1)%PART_STATES.length];x.state=n;if(n==='montiert')x.date=today();log(d,'change',`Teil „${partName(x)}“: ${PART_STATE[o]} → ${PART_STATE[n]}`);save();render();},
+  partCycle(el){const d=door(el.dataset.door),x=d?.parts.find(p=>p.id===el.dataset.id);if(!x)return;const o=x.state,n=PART_STATES[(PART_STATES.indexOf(o)+1)%PART_STATES.length];if((n==='montiert'&&partsBefore(d,x).length)||(o==='montiert'&&partsAfter(d,x).length)){orderSheet(d,x);return;}x.state=n;if(n==='montiert')x.date=today();log(d,'change',`Teil „${partName(x)}“: ${PART_STATE[o]} → ${PART_STATE[n]}`);save();render();},
   partsDefault(){const d=door(ui.doorId);if(!d)return;d.parts=defaultParts(d);log(d,'change',`Teileliste angelegt (${d.parts.length} Positionen)`);save();render();},
   partsDefaultFor(el){const d=door(el.dataset.id);if(!d)return;d.parts=defaultParts(d);log(d,'change',`Teileliste angelegt (${d.parts.length} Positionen)`);save();render();},
   partFilter(el){ui.partState=el.dataset.k;render();},

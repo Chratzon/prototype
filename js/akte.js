@@ -128,7 +128,7 @@ function can(r,p=proj()){
 const signTypes=()=>{if(!can('sign'))return [];const t=ROLES[member().role].sign;return t.length?t:['sicht'];};
 const NEED={
   edit:['edit','placeExisting','movePin','startPlacing','newDoorList','upload','planMenu','gridAdd','archiveDoor','askDelDoc','doDelDoc','unlinkItem','unlinkDoc','pickItems','pickDocs','bulkDocs','bulkItems','importList','toGrid','newItem','partRemove','partsDefault','partsDefaultFor','newVersion','pick','pickAll','newDocForItem','archiveItem','newPlanVersion','reviveDoor'],
-  add:['addPhoto','newDoc','newDocFor','newTalk','partCycle','setCond','cycle','swapPart','newReq','newChange','settings','fixReq','addDrawing','toggleTalk'],
+  add:['addPhoto','newDoc','newDocFor','newTalk','partCycle','partUndo','partReopen','setCond','cycle','swapPart','newReq','newChange','settings','fixReq','addDrawing','toggleTalk'],
   sign:['newEntry'],
   team:['setPhase','newMember','memberRole','memberRight','memberOut','serviceContact'],
 };
@@ -193,6 +193,41 @@ function newDoorObj(o){
   const id=uid();return Object.assign(blankDoor(),{id,projectId:proj().id,code:makeCode(id,codesTaken)},o);
 }
 const partName=x=>{const i=x.itemId&&itemById(x.itemId);return i?i.name:x.name;};
+/* Montagefolge: Ein Teil ist erst montierbar, wenn die Teile davor an derselben Tür montiert sind.
+   Fehlt eine Teilart in der Teileliste der Tür, gelten stattdessen deren Voraussetzungen. */
+const MOUNT_AFTER={
+  Zarge:[],'Bänder':['Zarge'],'Türblatt':['Zarge','Bänder'],
+  Schloss:['Türblatt'],Panikbeschlag:['Schloss'],'Drückergarnitur':['Schloss'],Profilzylinder:['Schloss'],
+  'E-Öffner':['Zarge'],'Obentürschließer':['Türblatt'],Feststellanlage:['Türblatt'],
+  'Schließfolgeregler':['Türblatt','Obentürschließer','Feststellanlage'],Bodendichtung:['Türblatt'],Griffmuschel:['Türblatt'],
+};
+const MOUNT_NAMES=[[/zargen?\b/i,'Zarge'],[/blatt\b|blätter\b|flügel\b/i,'Türblatt'],[/bänder\b|\bband\b/i,'Bänder'],[/zylinder\b/i,'Profilzylinder'],[/panik|griffstange/i,'Panikbeschlag'],[/drücker|garnitur/i,'Drückergarnitur'],[/schließfolge/i,'Schließfolgeregler'],[/feststell/i,'Feststellanlage'],[/schließer\b/i,'Obentürschließer'],[/öffner\b/i,'E-Öffner'],[/bodendichtung/i,'Bodendichtung'],[/griffmuschel/i,'Griffmuschel'],[/schloss\b/i,'Schloss']];
+const mountKind=x=>{const c=partCat(x);return MOUNT_AFTER[c]?c:c?'':MOUNT_NAMES.find(([re])=>re.test(x.name))?.[1]||'';};
+function mountNeeds(d,x){
+  const kinds=new Map();d.parts.forEach(p=>{const k=mountKind(p);if(k)kinds.set(k,[...(kinds.get(k)||[]),p]);});
+  const out=new Set(),walk=k=>(MOUNT_AFTER[k]||[]).forEach(n=>{if(kinds.has(n))kinds.get(n).forEach(p=>out.add(p));else walk(n);});
+  walk(mountKind(x));out.delete(x);return [...out];
+}
+const partsBefore=(d,x)=>mountNeeds(d,x).filter(p=>p.state!=='montiert');
+const partsAfter=(d,x)=>d.parts.filter(p=>p!==x&&p.state==='montiert'&&mountNeeds(d,p).includes(x));
+/* Alle montierten Teile, die direkt oder über andere Teile auf x aufbauen */
+function partsOnTop(d,x,set=new Set()){partsAfter(d,x).forEach(p=>{if(!set.has(p)){set.add(p);partsOnTop(d,p,set);}});return [...set];}
+const partLabel=x=>{const k=mountKind(x),n=partName(x);return !k||n.toLowerCase().includes(k.toLowerCase())?n:`${k} (${n})`;};
+const shortKind=x=>mountKind(x)||partName(x);
+function waitNote(d,x){
+  const b=partsBefore(d,x);if(!b.length)return '';const l=[...new Set(b.map(shortKind))].join(' und ');
+  return x.state==='montiert'?inUse(d)?'':`<span class="waits bad">Reihenfolge prüfen: ${esc(l)} noch nicht montiert</span>`:`<span class="waits">erst nach ${esc(l)}</span>`;
+}
+function orderSheet(d,x){
+  const line=p=>`<div class="linkrow"><span class="lt"><span class="t1">${esc(partLabel(p))}</span></span><span class="tag pt-${p.state}">${PART_STATE[p.state]}</span></div>`,ids=`data-door="${d.id}" data-id="${x.id}"`;
+  if(x.state==='montiert'){
+    const l=partsOnTop(d,x);
+    openSheet(`<h2>${esc(partLabel(x))} zurücksetzen?</h2><p class="sub">An ${esc(d.nr)} sind schon Teile montiert, die darauf aufbauen.</p><div class="links">${l.map(line).join('')}</div>
+      <div class="formbar"><button class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn primary" data-act="partUndo" ${ids}>Alle auf „Geliefert“ setzen</button></div>`,'Montagefolge');return;
+  }
+  openSheet(`<h2>${esc(partLabel(x))} ist noch nicht montierbar</h2><p class="sub">An ${esc(d.nr)} muss vorher montiert sein:</p><div class="links">${partsBefore(d,x).map(line).join('')}</div>
+    <div class="formbar"><button class="btn ghost" data-act="partReopen" ${ids}>Zurück auf „Offen“</button><button class="btn primary" data-act="closeSheet">Verstanden</button></div>`,'Montagefolge');
+}
 const partCat=x=>{const i=x.itemId&&itemById(x.itemId);return i?i.cat:'';};
 function linkItemDoor(i,d,on){
   if(i.doorIds.includes(d.id)===on)return false;
@@ -382,7 +417,7 @@ function tabMasse(d){
 }
 function tabTeile(d){
   const bau=phase()==='bau',m=d.parts.filter(x=>x.state==='montiert').length;
-  const rows=d.parts.map(x=>{const i=x.itemId&&itemById(x.itemId);return `<div class="partcard"><button class="lt" data-act="openPart" data-id="${x.id}"><span class="t2">${esc(i?i.cat:'Teil')}${x.qty>1?` · ${x.qty} Stück`:''}</span><span class="t1">${esc(partName(x))}</span>${i?`<span class="t2">${esc([i.maker,i.variant].filter(Boolean).join(' · '))}</span><span class="art">${i.artnr?'Art.-Nr. '+esc(i.artnr):'Artikelnummer fehlt'}</span>`:'<span class="t2">ohne Artikelnummer</span>'}</button>
+  const rows=d.parts.map(x=>{const i=x.itemId&&itemById(x.itemId);return `<div class="partcard"><button class="lt" data-act="openPart" data-id="${x.id}"><span class="t2">${esc(i?i.cat:'Teil')}${x.qty>1?` · ${x.qty} Stück`:''}</span><span class="t1">${esc(partName(x))}</span>${i?`<span class="t2">${esc([i.maker,i.variant].filter(Boolean).join(' · '))}</span><span class="art">${i.artnr?'Art.-Nr. '+esc(i.artnr):'Artikelnummer fehlt'}</span>`:'<span class="t2">ohne Artikelnummer</span>'}${waitNote(d,x)}</button>
     ${bau||x.state!=='montiert'?`<button class="tag pt-${x.state}" data-act="partCycle" data-door="${d.id}" data-id="${x.id}" title="Status weiterschalten">${PART_STATE[x.state]}</button>`:''}</div>`;}).join('');
   return `<div class="block"><h3>Verbaute Teile <span class="cnt">${bau?`${m} von ${d.parts.length} montiert`:d.parts.length}</span></h3>${bau&&d.parts.length?`<div class="bar" style="margin-bottom:10px"><i style="width:${Math.round(m/d.parts.length*100)}%"></i></div>`:''}
     ${rows?`<div class="partgrid">${rows}</div>`:`<div class="note">Noch keine Teile erfasst.<div class="btnrow" style="margin-top:10px"><button class="btn primary" data-act="partsDefault">Übliche Teile anlegen</button></div></div>`}
@@ -590,7 +625,7 @@ function partsView(){
   const chips=['alle',...PART_STATES].map(k=>`<button class="chip" data-act="partFilter" data-k="${k}" aria-pressed="${f===k}">${k==='alle'?'Alle':PART_STATE[k]} <span class="cnt num">${k==='alle'?all.length:all.filter(o=>o.x.state===k).length}</span></button>`).join('');
   const ds=doorsOf().slice().sort(byNr).filter(d=>d.parts.some(x=>f==='alle'||x.state===f));
   return `<div class="toolbar"><div class="sortrow" style="font-size:13.5px;color:var(--ink)"><b>Teile nach Einbauort</b><span class="muted">${m} von ${all.length} montiert</span></div><div class="bar"><i style="width:${all.length?Math.round(m/all.length*100):0}%"></i></div><div class="chips">${chips}</div></div>
-    <div class="cards">${ds.slice(0,ui.shown).map(d=>`<section class="panel pgroup"><div class="pghead"><button class="pgt" data-act="open" data-id="${d.id}"><span class="nr">${esc(d.nr)}</span> ${esc(d.name||'')}<span class="r2">${esc([d.floor,d.room].filter(Boolean).join(' · '))}</span></button>${d.planId?`<button class="btn" data-act="planDoor" data-id="${d.id}">${ICON.pin}Plan</button>`:''}</div><div class="parts">${d.parts.filter(x=>f==='alle'||x.state===f).map(x=>`<div class="part"><span class="pn">${esc(partName(x))}${x.qty>1?` <span class="qty num">× ${x.qty}</span>`:''}${partCat(x)?`<span class="r2">${esc(partCat(x))}${itemById(x.itemId).artnr?' · '+esc(itemById(x.itemId).artnr):''}</span>`:''}</span><button class="tag pt-${x.state}" data-act="partCycle" data-door="${d.id}" data-id="${x.id}">${PART_STATE[x.state]}</button></div>`).join('')}</div></section>`).join('')||'<div class="empty"><h3>Keine Teile in diesem Filter</h3>Wähle einen anderen Status.</div>'}${ds.length>ui.shown?'<button class="btn" data-act="showMore" style="justify-content:center">Weitere anzeigen</button>':''}</div>`;
+    <div class="cards">${ds.slice(0,ui.shown).map(d=>`<section class="panel pgroup"><div class="pghead"><button class="pgt" data-act="open" data-id="${d.id}"><span class="nr">${esc(d.nr)}</span> ${esc(d.name||'')}<span class="r2">${esc([d.floor,d.room].filter(Boolean).join(' · '))}</span></button>${d.planId?`<button class="btn" data-act="planDoor" data-id="${d.id}">${ICON.pin}Plan</button>`:''}</div><div class="parts">${d.parts.filter(x=>f==='alle'||x.state===f).map(x=>`<div class="part"><span class="pn">${esc(partName(x))}${x.qty>1?` <span class="qty num">× ${x.qty}</span>`:''}${partCat(x)?`<span class="r2">${esc(partCat(x))}${itemById(x.itemId).artnr?' · '+esc(itemById(x.itemId).artnr):''}</span>`:''}${waitNote(d,x)}</span><button class="tag pt-${x.state}" data-act="partCycle" data-door="${d.id}" data-id="${x.id}">${PART_STATE[x.state]}</button></div>`).join('')}</div></section>`).join('')||'<div class="empty"><h3>Keine Teile in diesem Filter</h3>Wähle einen anderen Status.</div>'}${ds.length>ui.shown?'<button class="btn" data-act="showMore" style="justify-content:center">Weitere anzeigen</button>':''}</div>`;
 }
 function docSaving(docs){
   const size=x=>x.size||Math.round((x.src?.length||0)*.75),one=docs.reduce((a,x)=>a+size(x),0),links=docs.reduce((a,x)=>a+Math.max(1,doorsOfDoc(x).length),0);
@@ -760,6 +795,8 @@ Object.assign(A,{
   pubReq(el){reqSheet([el.dataset.id],el.dataset.k);},
   askService(){const ids=doorsOf().filter(d=>{const n=nextDuty(d);return n&&daysUntil(n.next)<=60;}).map(d=>d.id);reqSheet(ids,'wartung');},
   openReq(el){const r=S.reqs.find(x=>x.id===el.dataset.id);if(r)reqDetail(r);},
+  partUndo(el){const d=door(el.dataset.door),x=d?.parts.find(p=>p.id===el.dataset.id);if(!x)return;[...partsOnTop(d,x),x].forEach(p=>{p.state='geliefert';p.date='';log(d,'change',`Teil „${partName(p)}“: Montiert → Geliefert`);});save();closeSheet();render();toast('Auf „Geliefert“ gesetzt');},
+  partReopen(el){const d=door(el.dataset.door),x=d?.parts.find(p=>p.id===el.dataset.id);if(!x)return;log(d,'change',`Teil „${partName(x)}“: ${PART_STATE[x.state]} → Offen`);x.state='offen';save();closeSheet();render();},
   reqStep(el){const r=S.reqs.find(x=>x.id===el.dataset.id);if(!r)return;const t=$('#rq_termin')?.value;if(t)r.date=t;r.state=REQ_NEXT[r.state];const text=r.state==='arbeit'?`Angenommen${r.date?`, Termin am ${fmtDate(r.date)}`:''}`:'Als erledigt gemeldet';r.notes.push({ts:nowIso(),user:me().name,text});r.doorIds.map(door).filter(Boolean).forEach(d=>log(d,'status',`Vorgang ${r.no}: ${text}`));save();render();reqDetail(r);toast(`Vorgang ${r.no}: ${REQ_STATE[r.state]}`);},
   qr(){const d=door(ui.doorId);if(d)qrSheet(d);},
   labels(){sheetState={};labelsSheet();},
@@ -796,7 +833,7 @@ const SUB={
     const d=door(ui.doorId),x=d.parts.find(p=>p.id===f.dataset.id),i=itemById(x.itemId),pick=$('#sw_pick').value,why=$('#sw_why').value.trim(),ok=$('#sw_ok')?.value.trim();let n=i;
     if(pick==='new'){const nm=$('#sw_name').value.trim();if(!nm){toast('Bitte das neue Teil benennen');return;}const art=$('#sw_art').value.trim();n=itemsOf().find(y=>y.cat===i.cat&&y.name===nm&&y.artnr===art);if(!n){n=newItem({cat:i.cat,name:nm,artnr:art});S.items.push(n);}}else if(pick!=='same')n=itemById(pick);
     d.oldParts.unshift({name:i.name,artnr:i.artnr,to:today(),user:me().name,reason:why+(ok?` · Eignung geprüft: ${ok}`:'')});
-    if(n!==i){i.doorIds=i.doorIds.filter(id=>id!==d.id);if(!n.doorIds.includes(d.id))n.doorIds=[...n.doorIds,d.id];d.parts=d.parts.filter(p=>p===x||p.itemId!==n.id);x.itemId=n.id;x.name=n.cat;}x.date=today();x.state='montiert';
+    if(n!==i){i.doorIds=i.doorIds.filter(id=>id!==d.id);if(!n.doorIds.includes(d.id))n.doorIds=[...n.doorIds,d.id];d.parts=d.parts.filter(p=>p===x||p.itemId!==n.id);x.itemId=n.id;x.name=n.cat;}x.date=today();x.state=x.state==='montiert'||!partsBefore(d,x).length?'montiert':'geliefert';
     log(d,'change',`Teil getauscht: „${i.name}“ → „${n.name}“${n.artnr?` (${n.artnr})`:''}. Grund: ${why}${ok?`. Eignung geprüft: ${ok}`:''}`);save();closeSheet();render();toast('Tausch eingetragen');
   },
   itemForm(f){const i=itemById(f.dataset.id);i.cat=$('#it_cat').value;f.querySelectorAll('[data-k]').forEach(e=>{const v=e.value.trim();if(e.dataset.k!=='name'||v)i[e.dataset.k]=v;});save();render();itemSheet(i);toast('Katalog gespeichert');},

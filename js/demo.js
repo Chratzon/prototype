@@ -175,7 +175,8 @@ function addShowcase(st){
 function addBuild(st){
   const p={id:'p2',name:'Wohnanlage Rosenweg',place:'Haus A · Bad Aibling',phase:'bau',gridCols:[],service:{firm:'Lang Türenbau',phone:'08061 000 000',mail:''},members:MEMB([['u1','leitung'],['u3','planer'],['u6','firma'],['u2','technik']])};st.projects.push(p);
   const k=kit(st,'p2'),g=demoPlan('Haus A, Kellergeschoss',[[['Kellerraum|K.01','Kellerraum|K.02','Kellerraum|K.03','Kellerraum|K.04'],['Treppenhaus|TH A','Heizung|K.05','Lager|K.06']]]),pl={id:'p2-p1',projectId:'p2',name:'KG',src:g.src,w:g.w,h:g.h,created:daysAgo(60),versions:[]};st.plans.push(pl);
-  const ds=g.pos.filter(r=>!r.entry).map((r,i)=>{const d=makeDoor(st,p,pl,r,`T-KG-${String(i+1).padStart(2,'0')}`,k,i);d.status=i<3?'erledigt':'offen';d.condition='';d.parts.unshift({id:d.id+'tb',itemId:'',name:'Türblatt',qty:1,state:'offen',date:''},{id:d.id+'za',itemId:'',name:'Zarge',qty:1,state:'offen',date:''});
+  const ds=g.pos.filter(r=>!r.entry).map((r,i)=>{const d=makeDoor(st,p,pl,r,`T-KG-${String(i+1).padStart(2,'0')}`,k,i);d.status=i<2?'erledigt':'offen';d.condition='';d.parts.unshift({id:d.id+'tb',itemId:'',name:'Türblatt',qty:1,state:'offen',date:''},{id:d.id+'za',itemId:'',name:'Zarge',qty:1,state:'offen',date:''});
+    const order=Object.keys(MOUNT_AFTER);d.parts.sort((a,b)=>order.indexOf(a.name)-order.indexOf(b.name));
     d.parts.forEach((x,j)=>{x.state=PART_STATES[Math.max(0,Math.min(3,i<2?3:5-i-Math.floor(j/2)))];if(x.state==='montiert')x.date=ago(8);});
     if(i<3)d.photos=[{id:d.id+'b',src:demoPhoto('fill'),kind:'einbau',text:'Hinterfüllung',ts:daysAgo(8),user:'Peter Lang',demo:true}];
     d.history=[HI(50,'Anna Vogel','create','Türakte angelegt aus „Türliste Rosenweg.xlsx“')];delete d.pic;return d;});

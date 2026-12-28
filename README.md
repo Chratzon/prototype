@@ -6,6 +6,7 @@ Vorführversion der digitalen Türakte als installierbare Web-App. Alle Daten li
 
 1. **Tür finden:** Suche über Nummer, Raum, Türcode, Bauteil oder Artikelnummer, sonst über Plan, Türliste oder QR-Code.
 2. **Türakte:** Überblick, Maße (mit erzeugter Zeichnung), Teile, Nachweise, Absprachen, Einbau, Prüfbuch, Verlauf.
+   In der Bauphase gilt die Montagefolge: Das Türblatt lässt sich erst nach Zarge und Bändern als montiert eintragen, das Schloss erst nach dem Türblatt. Die Regeln stehen in `js/akte.js` unter `MOUNT_AFTER`.
 3. **Türliste laden:** `.xlsx` oder `.csv`, Spalten werden erkannt und lassen sich zuordnen, danach Prüfung und Abgleich mit vorhandenen Akten. „Mit Beispielliste ausprobieren“ zeigt den Ablauf ohne eigene Datei.
 4. **Kurzseite ohne Anmeldung:** QR-Code an der Tür → „Kurzseite ansehen“ (Adresse `#t-CODE`).
 5. **Meldung und Wartungsanfrage:** oben rechts als Jonas Brandl (Hausmeister) melden, dann als Mara Nowak (Wartungsfirma) unter „Vorgänge“ annehmen. Interne Notizen der Firma sieht der Kunde nicht.
