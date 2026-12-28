@@ -189,6 +189,25 @@ function addPlanning(st){
   g.pos.forEach((r,i)=>{const d=makeDoor(st,p,pl,r,`T-${String(i+1).padStart(2,'0')}`,k,i);d.condition='';d.year='';d.status=i%3?'geplant':'pruefung';d.serial='';d.parts.forEach(x=>x.state='offen');if(/Zimmer/.test(r.room)){d.name='Patientenzimmer';Object.assign(d,dims(1260,2135,150,{hand:d.hand}));}if(i===1){d.maul='';d.hand='';}if(i===5)d.wall=d.maul='';d.history=[HI(9,'Anna Vogel','create','Türakte angelegt aus „Türliste Klinikum.xlsx“')];delete d.pic;st.doors.push(d);});
   const f=st.doors.find(d=>d.projectId==='p3'&&d.type==='Drehflügeltür 2-flg.');st.talks.push({id:uid(),projectId:'p3',title:'Feststellanlage und Brandmeldeanlage',text:'Schnittstelle zur Brandmeldeanlage mit dem Elektroplaner klären.',people:'Architektin Vogel, Elektroplanung',date:ago(5),state:'offen',docId:'',doorIds:[f.id],user:'Anna Vogel',ts:daysAgo(5)});
 }
+/* Weitere Beteiligte, damit jede Startansicht mit einer Person vorführbar ist */
+function addPeople(st){
+  const has=id=>st.projects.find(p=>p.id===id),sh=has('sh'),p2=has('p2'),p3=has('p3');
+  const add=(u,p,o)=>{if(!p||st.users.some(x=>x.id===u.id))return;st.users.push(u);p.members.push({id:u.id,...o});};
+  add({id:'u7',name:'Katrin Sommer',role:'Facility Managerin',firm:'Lindenhof Immobilien'},sh,{role:'fm'});
+  add({id:'u8',name:'Dr. Uwe Reiter',role:'Sachverständiger',firm:'Prüfbüro Reiter'},sh,{role:'pruefer'});
+  add({id:'u9',name:'Lea Winkler',role:'Mieterin',firm:'Büro im 1. OG'},sh,{role:'nutzer'});
+  add({id:'u10',name:'Emre Kaya',role:'Bauleiter',firm:'Vogel Architektur'},p2,{role:'bauleitung',role2:'planer'});
+  const no=()=>1+Math.max(0,...st.reqs.map(r=>r.no||0)),of=id=>st.doors.filter(d=>d.projectId===id&&!d.archived);
+  const req=(ds,o)=>{if(ds.length)st.reqs.push({id:uid(),no:no(),projectId:ds[0].projectId,doorIds:ds.map(d=>d.id),contact:'',date:'',photo:'',notes:[],state:'neu',...o});};
+  if(sh){
+    req(of('sh').filter(d=>d.fire&&d.fire!=='ohne').slice(0,4),{kind:'pruefung',to:'u8',text:'Brandschutztüren bitte prüfen',by:'Katrin Sommer',byRole:'Facility Management',ts:daysAgo(4),date:ago(-12)});
+    req(of('sh').filter(d=>d.floor==='1. OG'&&/^Büro/.test(d.room)).slice(0,1),{kind:'mangel',text:'Tür schleift am Boden',by:'Lea Winkler',byRole:'Nutzer / Mieter',ts:daysAgo(3),state:'arbeit',date:ago(-9),notes:[{ts:daysAgo(2),user:'Mara Nowak',text:'Angenommen, wir kommen zusammen mit der Wartung.'}]});
+  }
+  const note=(d,n,user,kind,text)=>{if(d){d.history.unshift(HI(n,user,kind,text));d.history.sort((a,b)=>a.ts<b.ts?1:-1);}};
+  if(p3){const l=of('p3');note(l[2],3,'Thomas Huber','change','Wandstärke geändert: „125“ → „150“');note(l[4],2,'Thomas Huber','note','Türbreite mit der Klinikleitung bestätigt');}
+  if(p2){const l=of('p2');note(l[2],4,'Peter Lang','change','Teil „Zarge“: Geliefert → Montiert');note(l[5],2,'Peter Lang','note','Lieferung der Zarge für nächste Woche zugesagt');
+    req(l.slice(3,4),{kind:'mangel',text:'Wandöffnung 15 mm zu schmal',by:'Peter Lang',byRole:'Ausführende Firma',ts:daysAgo(1)});}
+}
 function seed(){
   const st={v:0,users:DEMO_USERS.map(u=>({...u})),projects:[],plans:[],doors:[],docs:[],items:[],talks:[],reqs:[],currentProjectId:'sh',currentUserId:'u1'};
   addShowcase(st);addBuild(st);addPlanning(st);st.v=6;return st;

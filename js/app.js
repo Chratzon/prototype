@@ -204,7 +204,7 @@ const ui={
   pane:lsGet('dk.pane')||'detail', // detail | plan | table (Tablet, rechts)
   doorId:null, phoneDetail:false, editing:false,
   dphase:lsGet('dk.dphase')||'alle', partState:'alle', fileDoor:null,
-  dview:'find', atab:'blick', pub:null, fq:'', shown:60, gpage:0, reqState:'offen', dproj:'alle', dsq:'', dkpi:null, // Übersicht: Variante und Filter
+  dview:null, omode:lsGet('dk.omode')||'proj', wf:'', pf:'', report:false, seen:{}, atab:'blick', pub:null, fq:'', shown:60, gpage:0, reqState:'offen', dproj:'alle', dsq:'', dkpi:null, // Übersicht: Variante und Filter
   q:'', status:'alle', sort:lsGet('dk.sort')||'nr',
   planId:null, zoom:1, ticketId:null, placing:null, pendingPos:null,
   t:{q:'',status:'',floor:'',fire:'',sort:'nr',dir:1},
@@ -289,9 +289,9 @@ function render(){
   renderHeader();
   const main=$('#main');
   if(ui.tab==='home'){
-    main.innerHTML=`<div class="view" id="dashScroll">${ui.dview==='find'?findView():ui.dview==='req'?reqView():dashView()}</div>`;
+    main.innerHTML=`<div class="view" id="dashScroll">${homeView()}</div>`;
   }else if(isWide()){
-    main.innerHTML=`<div class="split"><aside>${listView()}</aside><section><div class="segbar"><button class="btn ghost homelink" data-act="home">${ICON.home}Übersicht</button><span class="tag ph-${phase()}">${PHASES[phase()]}</span><div class="seg" role="group" aria-label="Ansicht">${PHASE_PANES[phase()].map(k=>`<button data-act="pane" data-k="${k}" aria-pressed="${ui.pane===k}">${VIEWS[k]}</button>`).join('')}</div></div><div class="pane" id="pane">${paneHtml(ui.pane)}</div></section></div>`;
+    main.innerHTML=`<div class="split"><aside>${listView()}</aside><section><div class="segbar"><button class="btn ghost homelink" data-act="home">${ICON.home}Übersicht</button><span class="tag ph-${phase()}">${PHASES[phase()]}</span><div class="seg" role="group" aria-label="Ansicht">${ppanes().map(k=>`<button data-act="pane" data-k="${k}" aria-pressed="${ui.pane===k}">${VIEWS[k]}</button>`).join('')}</div></div><div class="pane" id="pane">${paneHtml(ui.pane)}</div></section></div>`;
   }else{
     main.innerHTML=ui.phoneDetail&&door(ui.doorId)?paneHtml('detail'):paneHtml(ui.tab);
   }
@@ -308,7 +308,7 @@ const DASH_KPIS={
   defects:{l:'Offene Mängel',cls:'warn',f:d=>d.status==='offen'||openReqs(d).some(r=>r.kind==='mangel')},
 };
 function dashData(){
-  const projects=myProjects().filter(p=>(ui.dphase==='alle'||p.phase===ui.dphase)&&(ui.dproj==='alle'||p.id===ui.dproj)),pids=new Set(projects.map(p=>p.id));
+  const projects=viewProjects('over').filter(p=>(ui.dphase==='alle'||p.phase===ui.dphase)&&(ui.dproj==='alle'||p.id===ui.dproj)),pids=new Set(projects.map(p=>p.id));
   const q=ui.dsq.trim().toLowerCase();
   const base=S.doors.filter(d=>!d.archived&&pids.has(d.projectId)&&(!q||[d.nr,d.name,d.room,d.floor,d.type,d.fire,d.maker,d.task].join(' ').toLowerCase().includes(q)));
   const U=new Map(base.map(d=>[d.id,urgency(d)]));
@@ -316,14 +316,15 @@ function dashData(){
   return {projects,base,all,U,doorFilter:!!(q||ui.dkpi)};
 }
 function dashView(){
-  const phaseChips=['alle',...PHASE_ORDER].map(k=>{const n=k==='alle'?myProjects().length:myProjects().filter(p=>p.phase===k).length;return `<button class="chip" data-act="dashPhase" data-k="${k}" aria-pressed="${ui.dphase===k}">${k==='alle'?'Alle Phasen':PHASES[k]} <span class="cnt num">${n}</span></button>`;}).join('');
-  const projOpts=myProjects().filter(p=>ui.dphase==='alle'||p.phase===ui.dphase).map(p=>`<option value="${p.id}" ${ui.dproj===p.id?'selected':''}>${esc(p.name)}</option>`).join('');
+  const phaseChips=['alle',...PHASE_ORDER].map(k=>{const n=k==='alle'?viewProjects('over').length:viewProjects('over').filter(p=>p.phase===k).length;return `<button class="chip" data-act="dashPhase" data-k="${k}" aria-pressed="${ui.dphase===k}">${k==='alle'?'Alle Phasen':PHASES[k]} <span class="cnt num">${n}</span></button>`;}).join('');
+  const projOpts=viewProjects('over').filter(p=>ui.dphase==='alle'||p.phase===ui.dphase).map(p=>`<option value="${p.id}" ${ui.dproj===p.id?'selected':''}>${esc(p.name)}</option>`).join('');
   const today=new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   return `<div class="dash">
-    <div class="dshead"><div class="dtitle"><h2>Übersicht</h2><div class="sub" id="dashSub">${esc(today)}</div></div>
+    <div class="dshead"><div class="dtitle"><h2>Überblick</h2><div class="sub" id="dashSub">${esc(today)}</div></div>
       ${homeSeg()}</div>
+    <div class="seg oseg" role="group" aria-label="Darstellung">${[['proj','Nach Projekten'],['total','Gesamt']].map(([k,l])=>`<button data-act="overMode" data-k="${k}" aria-pressed="${ui.omode===k}">${l}</button>`).join('')}</div>
     <div class="dfilter">
-      <div class="dfrow"><label class="search">${ICON.search}<input id="dsq" type="search" placeholder="Tür-Nr., Raum, Aufgabe, Brandschutz …" value="${esc(ui.dsq)}" autocomplete="off" aria-label="Übersicht filtern"></label>
+      <div class="dfrow"><label class="search">${ICON.search}<input id="dsq" type="search" placeholder="Tür-Nr., Raum, Aufgabe, Brandschutz …" value="${esc(ui.dsq)}" autocomplete="off" aria-label="Übersicht filtern"></label><button class="btn scanbtn" data-act="scan" aria-label="Code scannen">${ICON.qr}<span class="hide-s">Code scannen</span></button>
       <select id="dProj" aria-label="Projekt"><option value="alle">Alle Projekte</option>${projOpts}</select></div>
       <div class="chips">${phaseChips}</div>
     </div>
@@ -357,7 +358,7 @@ function dashBody(){
     if(p.phase==='planung'){const c=ds.filter(d=>completeness(d).n===PLAN_KEYS.length).length;metric=`${c} von ${ds.length} Türen vollständig beschrieben`;ratio=ds.length?c/ds.length:0;}
     else if(p.phase==='bau'){const ps=ds.flatMap(d=>d.parts||[]),m=ps.filter(x=>x.state==='montiert').length;metric=ps.length?`${m} von ${ps.length} Teilen montiert`:'Noch keine Teilelisten';ratio=ps.length?m/ps.length:0;}
     else{const okc=ds.filter(d=>serviceState(d)!=='due'&&d.condition!=='Mangelhaft').length,care=ds.filter(d=>d.condition==='Pflegebedürftig'||d.condition==='Mangelhaft').length;metric=`${okc} von ${ds.length} Türen in Ordnung${care?` · ${care} pflegebedürftig`:''}`;ratio=ds.length?okc/ds.length:0;}
-    const flags=[late?`<span class="badge due">${late} überfällig</span>`:'',urg?`<span class="badge urgent">${urg} dringend</span>`:'',off?`<span class="badge">${off} ${off===1?'Mangel':'Mängel'}</span>`:''].join('');
+    const flags=[late?`<span class="badge due">${late} überfällig</span>`:'',urg?`<span class="badge urgent">${urg} dringend</span>`:'',off?`<span class="badge">${off} ${off===1?'Mangel':'Mängel'}</span>`:'',...projFlags(p)].join('');
     return {ds,metric,ratio,flags};
   };
   const pcard=p=>{const m=projMeta(p);return `<button class="pcard" data-act="goProject" data-id="${p.id}"><span class="r1"><span class="projicon">${esc(initials(p.name))}</span><span style="flex:1;min-width:0">${esc(p.name)}<br><span class="r2">${esc(p.place||'')}</span></span><span class="tag ph-${p.phase}">${PHASES[p.phase]}</span></span>
@@ -365,7 +366,7 @@ function dashBody(){
   const shown=doorFilter?projects.filter(p=>all.some(d=>d.projectId===p.id)):projects;
   const none=`<div class="panel"><div class="pempty" style="padding-top:16px">${!S.projects.length?'Noch keine Projekte.':doorFilter?'Keine Tür passt zu diesem Filter.':'Kein Projekt passt zu diesem Filter.'}</div></div>`;
 
-  if(ui.dview==='proj'){
+  if(ui.omode==='proj'){
     // Nach Projekten: je Projekt Stand und die Türen, um die man sich kümmern muss
     if(!shown.length)return h+none;
     return h+`<div class="dprojs">${shown.map(p=>{
@@ -759,10 +760,10 @@ const A={
   openAny(el){const d=door(el.dataset.id);if(!d)return;ui.pub=null;if(d.projectId!==S.currentProjectId){S.currentProjectId=d.projectId;resetView();save();}firstView();if(el.dataset.tab)ui.atab=el.dataset.tab;openDoor(d.id,!!el.dataset.tab);},
   goProject(el){S.currentProjectId=el.dataset.id;resetView();firstView();if(isWide())ui.doorId=doorsOf().sort(byUrgency)[0]?.id||null;save();render();},
   dashPhase(el){ui.dphase=el.dataset.k;lsSet('dk.dphase',ui.dphase);if(ui.dproj!=='alle'&&ui.dphase!=='alle'&&S.projects.find(p=>p.id===ui.dproj)?.phase!==ui.dphase)ui.dproj='alle';render();},
-  dashView(el){ui.dview=el.dataset.k;render();const sc=$('#dashScroll');if(sc)sc.scrollTop=0;},
+  dashView(el){openStart(el.dataset.k);render();const sc=$('#dashScroll');if(sc)sc.scrollTop=0;},
   dashKpi(el){ui.dkpi=ui.dkpi===el.dataset.k?null:el.dataset.k;refreshDash();},
   dashReset(){ui.dproj='alle';ui.dsq='';ui.dkpi=null;ui.dphase='alle';lsSet('dk.dphase','alle');render();},
-  setPhase(el){const p=proj(),k=el.dataset.k;if(p.phase===k)return;p.phase=k;if(ui.tab!=='home')firstView();save();projectsSheet();render();toast(`${p.name}: Phase „${PHASES[k]}“`);},
+  setPhase(el){const p=proj(),k=el.dataset.k;if(p.phase===k)return;p.phase=k;if(ui.tab!=='home')firstView();else ui.dview=startView();save();projectsSheet();render();toast(`${p.name}: Phase „${PHASES[k]}“`);},
   listSort(el){ui.sort=el.dataset.k;lsSet('dk.sort',ui.sort);render();},
   tab(el){ui.tab=el.dataset.k;ui.phoneDetail=false;ui.editing=false;ui.placing=null;ui.pendingPos=null;lsSet('dk.tab',ui.tab);render();},
   pane(el){ui.pane=el.dataset.k;ui.placing=null;ui.pendingPos=null;if(ui.pane!=='detail')ui.editing=false;lsSet('dk.pane',ui.pane);render();},
@@ -812,11 +813,11 @@ const A={
   sheetUsers(){usersSheet();},
   closeSheet(){closeSheet();},
   switchProject(el){S.currentProjectId=el.dataset.id;resetView();firstView();save();closeSheet();render();toast(`Projekt: ${proj().name}`);},
-  switchUser(el){S.currentUserId=el.dataset.id;touch();const l=myProjects();if(l.length&&!l.includes(proj())){S.currentProjectId=l[0].id;resetView();firstView();}ui.editing=false;save();closeSheet();render();toast(`Ansicht als ${me().name}, ${roleLabel()}`);},
+  switchUser(el){S.currentUserId=el.dataset.id;touch();const l=myProjects();if(l.length&&!l.includes(proj())){S.currentProjectId=l[0].id;}resetView();ui.tab='home';ui.fq='';ui.report=false;ui.dproj='alle';ui.dview=startView();ui.editing=false;save();closeSheet();render();toast(`Ansicht als ${me().name}: ${SVIEWS[ui.dview].l}`);},
   exportJson(){download(JSON.stringify(S),`doorku-sicherung-${dateOnly(new Date().toISOString())}.json`,'application/json');},
   importJson(){$('#importFile').click();},
   askReset(){sheetState.reset=true;projectsSheet();},
-  doReset(){S=migrate(seed());ui.tab='home';ui.dview='find';resetView();save();closeSheet();render();toast('Demo-Daten wiederhergestellt');},
+  doReset(){S=migrate(seed());ui.tab='home';ui.dview=null;ui.seen={};resetView();save();closeSheet();render();toast('Demo-Daten wiederhergestellt');},
   async install(){if(!deferredPrompt)return;deferredPrompt.prompt();try{await deferredPrompt.userChoice}catch(e){}deferredPrompt=null;renderBottom();},
   dismissInstall(){lsSet('dk.installDismissed','1');renderBottom();},
   // Dokumente und Anbauteile
@@ -894,7 +895,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){if($('#overlay').classList.contains('open')){closeSheet();ui.pendingPos=null;render();}else if(ui.placing){A.cancelPlacing();}else if(ui.ticketId){A.closeTicket();}}
-  if(e.key==='Enter'&&e.target.matches('tr[data-act]'))A.open(e.target);
+  if(e.key==='Enter'&&e.target.matches('tr[data-act]'))(A[e.target.dataset.act]||A.open)(e.target);
   if(e.key==='Enter'&&e.target.closest?.('.grid td')&&e.target.type!=='checkbox'){
     e.preventDefault();const td=e.target.closest('td'),tr=td.parentElement,i=[...tr.children].indexOf(td);
     const nx=(e.shiftKey?tr.previousElementSibling:tr.nextElementSibling)?.children[i]?.querySelector('input,select');
@@ -922,7 +923,7 @@ document.addEventListener('paste',e=>{
 document.addEventListener('input',e=>{
   const id=e.target.id;
   if(id==='q'){ui.q=e.target.value;ui.shown=60;refreshList();}
-  if(id==='fq'){ui.fq=e.target.value;const b=$('#findBody');if(b)b.innerHTML=findBody();}
+  if(id==='fq'){ui.fq=e.target.value;const b=$('#findBody');if(b){b.innerHTML=homeBody();applyRights(b);}}
   if(id==='gq'){ui.gq=e.target.value;ui.gpage=0;clearTimeout(ui.gt);ui.gt=setTimeout(()=>{render();const g=$('#gq');if(g){g.focus();g.setSelectionRange(g.value.length,g.value.length);}},250);}
   if(id==='tq'){ui.t.q=e.target.value;refreshTable();}
   if(id==='dq'){ui.dq=e.target.value;refreshDocs();}
@@ -1106,7 +1107,7 @@ $('#importFile').addEventListener('change',async e=>{
     const data=JSON.parse(await f.text());
     if(!data||!Array.isArray(data.projects)||!Array.isArray(data.doors)||!Array.isArray(data.plans))throw new Error('Format');
     data.users=data.users?.length?data.users:S.users;
-    S=migrate(data);resetView();save();closeSheet();render();toast('Sicherung importiert');
+    S=migrate(data);ui.dview=null;ui.seen={};resetView();save();closeSheet();render();toast('Sicherung importiert');
   }catch(err){toast('Diese Datei ist keine doorku-Sicherung',4000);}
 });
 

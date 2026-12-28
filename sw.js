@@ -1,6 +1,6 @@
 /* doorku Service Worker: App-Shell offline verfügbar machen.
    Bei Änderungen VERSION erhöhen und in index.html dieselbe Zahl hinter ?v= setzen. */
-const V = '9';
+const V = '10';
 const VERSION = `doorku-v${V}`;
 const SHELL = [
   './',
@@ -11,7 +11,7 @@ const SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
-  ...['css/app.css', 'css/akte.css', 'vendor/qrcode.js', 'js/app.js', 'js/akte.js', 'js/liste.js', 'js/demo.js', 'js/start.js'].map(f => `./${f}?v=${V}`),
+  ...['css/app.css', 'css/akte.css', 'vendor/qrcode.js', 'js/app.js', 'js/akte.js', 'js/ansichten.js', 'js/liste.js', 'js/demo.js', 'js/start.js'].map(f => `./${f}?v=${V}`),
   './vendor/jsQR.js',
   './vendor/fflate.js',
   './vendor/read-excel-file.min.js',

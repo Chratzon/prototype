@@ -9,10 +9,11 @@ Vorführversion der digitalen Türakte als installierbare Web-App. Alle Daten li
    In der Bauphase gilt die Montagefolge: Das Türblatt lässt sich erst nach Zarge und Bändern als montiert eintragen, das Schloss erst nach dem Türblatt. Die Regeln stehen in `js/akte.js` unter `MOUNT_AFTER`.
 3. **Türliste laden:** `.xlsx` oder `.csv`, Spalten werden erkannt und lassen sich zuordnen, danach Prüfung und Abgleich mit vorhandenen Akten. „Mit Beispielliste ausprobieren“ zeigt den Ablauf ohne eigene Datei.
 4. **Kurzseite ohne Anmeldung:** QR-Code an der Tür → „Kurzseite ansehen“ (Adresse `#t-CODE`).
-5. **Meldung und Wartungsanfrage:** oben rechts als Jonas Brandl (Hausmeister) melden, dann als Mara Nowak (Wartungsfirma) unter „Vorgänge“ annehmen. Interne Notizen der Firma sieht der Kunde nicht.
-6. **Prüfbuch:** Eintrag mit Prüfpunkten und Unterschrift. Einträge sind über Prüfsummen verkettet, eine nachträgliche Änderung fällt auf. Das ist eine Demonstration, keine geprüfte rechtssichere Signatur.
-7. **Übergabepaket:** ZIP mit allen Akten, Türliste, Dokumenten, Plänen und Fotos, ohne doorku lesbar.
-8. **Großprojekt:** Projektmenü → „Großprojekt mit 2.500 Türen laden“ (15 Pläne).
+5. **Startansicht je Rolle:** oben rechts die Person wechseln, die App öffnet sofort deren Startansicht. Mara Nowak (Wartungsfirma), Anna Vogel (Architektin), Peter Lang (ausführende Firma, zwei Reiter), Lea Winkler (Mieterin), Dr. Uwe Reiter (Prüfer), Emre Kaya (zwei Rollen in einem Projekt). Die Zuordnung aus Rolle und Phase steht in `js/ansichten.js` unter `START`.
+6. **Meldung und Wartungsanfrage:** oben rechts als Jonas Brandl (Hausmeister) melden, dann als Mara Nowak (Wartungsfirma) unter „Vorgänge“ annehmen. Interne Notizen der Firma sieht der Kunde nicht.
+7. **Prüfbuch:** Eintrag mit Prüfpunkten und Unterschrift. Einträge sind über Prüfsummen verkettet, eine nachträgliche Änderung fällt auf. Das ist eine Demonstration, keine geprüfte rechtssichere Signatur.
+8. **Übergabepaket:** ZIP mit allen Akten, Türliste, Dokumenten, Plänen und Fotos, ohne doorku lesbar.
+9. **Großprojekt:** Projektmenü → „Großprojekt mit 2.500 Türen laden“ (15 Pläne).
 
 ## Aufbau
 
@@ -20,7 +21,8 @@ Vorführversion der digitalen Türakte als installierbare Web-App. Alle Daten li
 |---|---|
 | `index.html` | Gerüst der Seite |
 | `js/app.js` | Grundfunktionen, Türliste, Tabelle, Dokumente, Übersichten |
-| `js/akte.js` | Speicherung, Rollen, Türakte, Prüfbuch, Vorgänge, Plan, Wartung, QR-Code, Kurzseite |
+| `js/akte.js` | Speicherung, Rollen und Rechte, Türakte, Prüfbuch, Vorgänge, Plan, Wartung, QR-Code, Kurzseite |
+| `js/ansichten.js` | Startansichten je Rolle: Tür finden, Wartung und Meldungen, Türliste, Montage, Überblick |
 | `js/liste.js` | Excel-Import und -Export, Übergabepaket |
 | `js/demo.js` | Beispieldaten |
 | `js/start.js` | Start der App |

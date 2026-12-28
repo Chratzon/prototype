@@ -111,24 +111,30 @@ const ROLES={
   bauleitung:{l:'Bauleitung',edit:['planung','bau'],add:true,sign:[],team:false,firm:false,hint:'Ändert Angaben bis zur Übergabe'},
   firma:{l:'Ausführende Firma',edit:['bau'],add:true,sign:['inbetriebnahme','reparatur'],team:false,firm:true,hint:'Einbau, Inbetriebnahme, Meldungen'},
   technik:{l:'Wartungsfirma',edit:false,add:true,sign:['sicht','wartung','inbetriebnahme','reparatur'],team:false,firm:true,hint:'Wartet, unterschreibt, bearbeitet Meldungen'},
+  pruefer:{l:'Prüfer / Sachverständiger',edit:false,add:true,sign:['pruefung'],team:false,firm:false,hint:'Prüft beauftragte Türen und unterschreibt'},
   hausmeister:{l:'Hausmeister',edit:false,add:true,sign:['sicht'],team:false,firm:false,hint:'Sichtprüfung, Mängel melden, Fotos'},
+  nutzer:{l:'Nutzer / Mieter',edit:false,add:false,report:true,sign:[],team:false,firm:false,hint:'Findet Türen und meldet Probleme, ab der Nutzung'},
   lesen:{l:'Nur lesen',edit:false,add:false,sign:[],team:false,firm:false,hint:'Sieht die Akte, ändert nichts'},
 };
 const RIGHTS=[['edit','Angaben ändern'],['add','Ergänzen'],['sign','Prüfbuch unterschreiben'],['team','Zugänge vergeben']];
 const member=(p=proj(),u=me())=>p?.members?.find(m=>m.id===u.id)||null;
-const roleLabel=(p,u)=>ROLES[member(p,u)?.role]?.l||'kein Zugang';
-const myProjects=()=>S.projects.filter(p=>member(p));
+const roleLabel=(p,u)=>rolesOf(member(p,u)).map(R=>R.l).join(' und ')||'kein Zugang';
+const myProjects=(u=me())=>S.projects.filter(p=>viewsIn(p,u).length);
+// Eine Person kann im selben Projekt zwei Rollen haben, die Rechte addieren sich
+const rolesOf=m=>m?[m.role,m.role2].map(k=>ROLES[k]).filter(Boolean):[];
+const roleHas=(m,r,p)=>rolesOf(m).some(R=>{const v=r==='report'?R.report||R.add:R[r];return Array.isArray(v)?(r==='sign'?v.length>0:v.includes(p.phase)):!!v;});
 function can(r,p=proj()){
   const m=member(p);if(!m)return false;
-  const R=ROLES[m.role]||ROLES.lesen;
-  if(r==='firm')return R.firm;
-  if(m[r]!=null)return m[r];
-  const v=R[r];return Array.isArray(v)?(r==='sign'?v.length>0:v.includes(p.phase)):!!v;
+  if(r!=='firm'&&m[r]!=null)return m[r];
+  return roleHas(m,r,p)||(r==='report'&&!!m.add);
 }
-const signTypes=()=>{if(!can('sign'))return [];const t=ROLES[member().role].sign;return t.length?t:['sicht'];};
+const signTypes=(p=proj())=>{if(!can('sign',p))return [];const t=[...new Set(rolesOf(member(p)).flatMap(R=>R.sign))];return t.length?t:['sicht'];};
+// Nutzer und Mieter sehen nur den Überblick der Tür und ihre eigenen Meldungen
+const isTenant=(p=proj())=>{const m=member(p);return !!m&&m.role==='nutzer'&&!m.role2;};
 const NEED={
   edit:['edit','placeExisting','movePin','startPlacing','newDoorList','upload','planMenu','gridAdd','archiveDoor','askDelDoc','doDelDoc','unlinkItem','unlinkDoc','pickItems','pickDocs','bulkDocs','bulkItems','importList','toGrid','newItem','partRemove','partsDefault','partsDefaultFor','newVersion','pick','pickAll','newDocForItem','archiveItem','newPlanVersion','reviveDoor'],
-  add:['addPhoto','newDoc','newDocFor','newTalk','partCycle','partUndo','partReopen','setCond','cycle','swapPart','newReq','newChange','settings','fixReq','addDrawing','toggleTalk'],
+  add:['addPhoto','newDoc','newDocFor','newTalk','partCycle','partUndo','partReopen','setCond','cycle','swapPart','newChange','settings','fixReq','addDrawing','toggleTalk'],
+  report:['newReq'],
   sign:['newEntry'],
   team:['setPhase','newMember','memberRole','memberRight','memberOut','serviceContact'],
 };
@@ -144,14 +150,14 @@ function applyRights(root){
   if(!can('edit'))root.querySelectorAll('.grid input:not([type=checkbox]),.grid select,#addCol').forEach(i=>i.disabled=true);
 }
 function usersSheet(){
-  const rows=S.users.map(u=>{const m=member(proj(),u);return `<button class="row" data-act="switchUser" data-id="${u.id}" role="radio" aria-checked="${u.id===me().id}"><span class="avatar">${esc(initials(u.name))}</span><span class="rt"><span class="r1">${esc(u.name)}</span><br><span class="r2">${esc([u.firm,m?ROLES[m.role].l:plural(S.projects.filter(p=>member(p,u)).length,'anderes Projekt','andere Projekte')].filter(Boolean).join(' · '))}</span></span>${u.id===me().id?ICON.check:''}</button>`;}).join('');
+  const rows=S.users.map(u=>{const m=member(proj(),u);return `<button class="row" data-act="switchUser" data-id="${u.id}" role="radio" aria-checked="${u.id===me().id}"><span class="avatar">${esc(initials(u.name))}</span><span class="rt"><span class="r1">${esc(u.name)}</span><br><span class="r2">${esc([u.firm,m?roleLabel(proj(),u):plural(S.projects.filter(p=>member(p,u)).length,'anderes Projekt','andere Projekte')].filter(Boolean).join(' · '))}</span><br><span class="r2 startsin">${startNote(u)}</span></span>${u.id===me().id?ICON.check:''}</button>`;}).join('');
   openSheet(`<h2>Ansicht wechseln</h2><p class="sub">Zum Vorführen: So sieht die App für die einzelnen Beteiligten aus. Später ersetzt das die persönliche Anmeldung.</p><div class="rowlist" role="radiogroup">${rows}</div>`,'Ansicht wechseln');
 }
 function teamSheet(){
   const p=proj(),t=can('team');
-  const rows=p.members.map(m=>{const u=S.users.find(x=>x.id===m.id);if(!u)return '';const R=ROLES[m.role];
-    const val=r=>m[r]!=null?m[r]:Array.isArray(R[r])?(r==='sign'?R[r].length>0:R[r].includes(p.phase)):!!R[r];
-    return `<div class="panel member"><div class="mhead"><span class="avatar">${esc(initials(u.name))}</span><span class="rt"><b>${esc(u.name)}</b><br><span class="r2">${esc(u.firm||'')}</span></span>${t?`<select data-member="${u.id}" aria-label="Rolle von ${esc(u.name)}">${Object.entries(ROLES).map(([k,x])=>`<option value="${k}" ${k===m.role?'selected':''}>${x.l}</option>`).join('')}</select>`:`<span class="badge">${R.l}</span>`}</div>
+  const rows=p.members.map(m=>{const u=S.users.find(x=>x.id===m.id);if(!u)return '';
+    const val=r=>m[r]!=null?m[r]:roleHas(m,r,p);
+    return `<div class="panel member"><div class="mhead"><span class="avatar">${esc(initials(u.name))}</span><span class="rt"><b>${esc(u.name)}</b><br><span class="r2">${esc(u.firm||'')}</span></span>${t?`<select data-member="${u.id}" aria-label="Rolle von ${esc(u.name)}">${Object.entries(ROLES).map(([k,x])=>`<option value="${k}" ${k===m.role?'selected':''}>${x.l}</option>`).join('')}</select><select data-member2="${u.id}" aria-label="Zweite Rolle von ${esc(u.name)}"><option value="">keine zweite Rolle</option>${Object.entries(ROLES).filter(([k])=>k!==m.role).map(([k,x])=>`<option value="${k}" ${k===m.role2?'selected':''}>${x.l}</option>`).join('')}</select>`:`<span class="badge">${roleLabel(p,u)}</span>`}</div><p class="r2 startsin">${startNote(u,p)}</p>
       <div class="chips wrap">${RIGHTS.map(([k,l])=>`<button class="chip" data-act="memberRight" data-id="${u.id}" data-k="${k}" aria-pressed="${val(k)}">${l}</button>`).join('')}${u.id!==me().id?`<button class="chip add" data-act="memberOut" data-id="${u.id}">Zugang entziehen</button>`:''}</div></div>`;}).join('');
   openSheet(`<h2>Beteiligte und Rechte</h2><p class="sub">${esc(p.name)} · Phase ${PHASES[p.phase]}. Einträge bleiben erhalten, auch wenn ein Zugang endet.</p><div class="rowlist">${rows}</div>
     ${t?`<h3>Person hinzufügen</h3><form id="memberForm" class="form" autocomplete="off"><div class="field"><label for="mb_name">Name</label><input id="mb_name" required></div><div class="field"><label for="mb_firm">Firma</label><input id="mb_firm"></div><div class="field"><label for="mb_role">Rolle</label><select id="mb_role">${Object.entries(ROLES).map(([k,x])=>`<option value="${k}">${x.l}: ${x.hint}</option>`).join('')}</select></div><div class="formbar" style="grid-column:1/-1;margin-top:0"><button class="btn primary" type="submit">${ICON.plus}Hinzufügen</button></div></form><p class="note" style="margin-top:12px">In der Vorführversion wird keine Einladung verschickt.</p>`:''}`,'Beteiligte und Rechte');
@@ -273,11 +279,13 @@ function migrate(st){
   });
   // Ältere Vorführstände bekommen das neue Beispielprojekt dazu, vorhandene Projekte bleiben
   if(old&&st.v&&!st.projects.some(p=>p.id==='sh'))addShowcase(st);
-  st.v=6;codesTaken=null;media.size;return st;
+  // Version 10: Beispielpersonen für die neuen Startansichten
+  if((st.v||0)<7)addPeople(st);
+  st.v=7;codesTaken=null;media.size;return st;
 }
 
 /* ---------- Prüfbuch ---------- */
-const BOOK={inbetriebnahme:'Inbetriebnahme',wartung:'Wartung',sicht:'Sichtprüfung',reparatur:'Reparatur'};
+const BOOK={inbetriebnahme:'Inbetriebnahme',wartung:'Wartung',pruefung:'Prüfung durch Sachverständige',sicht:'Sichtprüfung',reparatur:'Reparatur'};
 function checklist(d,type){
   const g=[],add=(t,l)=>g.push([t,l]);
   if(type==='reparatur')return [['Nach der Arbeit',['Tür schließt und verriegelt selbstständig','Verwendetes Teil passt zu Zulassung und Herstellerangabe']]];
@@ -357,10 +365,11 @@ const openReqs=d=>reqsOf(d).filter(r=>r.state!=='erledigt');
 const talksOf=d=>(idx().talks.get(d.id)||[]).slice().sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
 const fact=(l,v,cls='')=>`<div class="param ${cls}"><dt>${l}</dt><dd class="${v===''||v==null?'empty-val':''}">${v===''||v==null?'nicht erfasst':v}</dd></div>`;
 const fval=(d,k)=>{const f=FIELDS.find(x=>x.k===k),v=d[k];return v===''||v==null?'':f.t==='date'?fmtDate(v):esc(v)+(f.u?` ${f.u}`:'');};
+const atabs=()=>isTenant()?ATABS.slice(0,1):ATABS;
 function detailView(){
   const d=door(ui.doorId);
   if(!d||d.projectId!==proj().id)return `<div class="empty" style="padding-top:80px"><h3>Keine Tür ausgewählt</h3>Wähle eine Tür aus der Liste oder tippe im Plan auf einen Pin.</div>`;
-  const p=plan(d.planId),tab=ui.atab,cnt={teile:d.parts.length,nachweise:docsOfDoor(d).length,absprachen:talksOf(d).length,einbau:d.photos.length,pruefbuch:d.book.length};
+  const p=plan(d.planId),tab=atabs().some(([k])=>k===ui.atab)?ui.atab:'blick',cnt={teile:d.parts.length,nachweise:docsOfDoor(d).length,absprachen:talksOf(d).length,einbau:d.photos.length,pruefbuch:d.book.length};
   const head=`<div class="dhead ahead">${isWide()?'':`<button class="iconbtn" data-act="back" aria-label="Zurück">${ICON.back}</button>`}
     <div style="min-width:0;flex:1"><div class="nr">${esc(d.nr)}</div><h2>${esc(d.name||'Ohne Bezeichnung')}</h2><div class="meta">${esc([d.floor,d.room].filter(Boolean).join(' · '))}</div></div>
     ${needsZul(d)?`<span class="firetag">${esc(d.fire)}</span>`:''}</div>
@@ -376,16 +385,16 @@ function detailView(){
     <button class="btn" data-act="newReq" data-id="${d.id}">${ICON.alert}Melden</button>
     ${p?`<button class="btn" data-act="showOnPlan">${ICON.pin}Plan</button>`:`<button class="btn" data-act="placeExisting">${ICON.pin}In Plan setzen</button>`}
     <button class="btn" data-act="qr">${ICON.qr}QR-Code</button></div>`;
-  const tabs=`<div class="atabs" role="tablist">${ATABS.map(([k,l])=>`<button role="tab" data-act="atab" data-k="${k}" aria-selected="${tab===k}">${l}${cnt[k]?` <span class="num">${cnt[k]}</span>`:''}</button>`).join('')}</div>`;
+  const tabs=isTenant()?'':`<div class="atabs" role="tablist">${ATABS.map(([k,l])=>`<button role="tab" data-act="atab" data-k="${k}" aria-selected="${tab===k}">${l}${cnt[k]?` <span class="num">${cnt[k]}</span>`:''}</button>`).join('')}</div>`;
   const body={blick:tabBlick,masse:tabMasse,teile:tabTeile,nachweise:tabNachweise,absprachen:tabAbsprachen,einbau:tabEinbau,pruefbuch:tabPruefbuch,verlauf:tabVerlauf}[tab](d);
   return `<div class="detail">${head}${actions}${tabs}${body}</div>`;
 }
 function reqLine(r,noDoor){
   const d=door(r.doorIds[0]);
-  return `<button class="ditem" data-act="openReq" data-id="${r.id}"><span class="t1">${noDoor?'':`<span class="nr">${esc(d?.nr||'')}</span>`}${esc(r.text)}</span><span class="side"><span class="tag rq-${r.state}">${REQ_STATE[r.state]}</span></span><span class="t2">${REQ_KIND[r.kind]} · ${esc(r.by)} · ${fmtDate(r.ts)}${r.date?` · Termin ${fmtDate(r.date)}`:''}</span></button>`;
+  return `<button class="ditem" data-act="openReq" data-id="${r.id}"><span class="t1">${noDoor?'':`<span class="nr">${esc(d?.nr||'')}</span>`}${esc(r.text)}</span><span class="side"><span class="tag rq-${r.state}">${REQ_STATE[r.state]}</span></span><span class="t2">${r.doorIds.length>1?`${plural(r.doorIds.length,'Tür','Türen')} · `:''}${REQ_KIND[r.kind]} · ${esc(r.by)} · ${fmtDate(r.ts)}${r.date?` · Termin ${fmtDate(r.date)}`:''}</span></button>`;
 }
 function tabBlick(d){
-  const nd=nextDuty(d),ph=phase(),rq=openReqs(d),docs=docsOfDoor(d),last=d.book[d.book.length-1],c=completeness(d),warns=[];
+  const nd=nextDuty(d),ph=phase(),rq=openReqs(d).filter(r=>!isTenant()||r.by===me().name),docs=docsOfDoor(d),last=d.book[d.book.length-1],c=completeness(d),warns=[];
   if(needsZul(d)&&!docs.some(o=>o.doc.cat==='zulassung'))warns.push(`Für ${esc(d.fire)} ist keine Zulassung hinterlegt.`);
   docs.forEach(o=>{if(o.doc.valid&&daysUntil(o.doc.valid)<0)warns.push(`„${esc(o.doc.name)}“ ist seit ${fmtDate(o.doc.valid)} abgelaufen. Für bereits eingebaute Türen bitte fachlich klären.`);});
   if(ph==='planung'&&c.missing.length)warns.push(`Es fehlen noch: ${esc(c.missing.join(', '))}.`);
@@ -526,24 +535,24 @@ function frameSection(d){
 }
 
 /* ---------- Vorgänge: Kunde meldet an der Tür, Firma bearbeitet ---------- */
-const REQ_KIND={mangel:'Mangel',wartung:'Wartungsanfrage',frage:'Frage'},REQ_STATE={neu:'Gemeldet',arbeit:'In Bearbeitung',erledigt:'Erledigt'},REQ_NEXT={neu:'arbeit',arbeit:'erledigt'};
+const REQ_KIND={mangel:'Mangel',wartung:'Wartungsanfrage',frage:'Frage',pruefung:'Prüfauftrag'},REQ_STATE={neu:'Gemeldet',arbeit:'In Bearbeitung',erledigt:'Erledigt'},REQ_NEXT={neu:'arbeit',arbeit:'erledigt'};
 function addReq(o){
-  const r=Object.assign({id:uid(),projectId:proj().id,kind:'mangel',text:'',by:me().name,byRole:roleLabel(),contact:'',ts:nowIso(),state:'neu',date:'',photo:'',notes:[],doorIds:[]},o);
+  const r=Object.assign({id:uid(),projectId:proj().id,kind:'mangel',text:'',by:me().name,byRole:roleLabel(idx().project.get(o.projectId)||proj()),contact:'',ts:nowIso(),state:'neu',date:'',photo:'',notes:[],doorIds:[]},o);
   r.no=1+Math.max(0,...S.reqs.map(x=>x.no||0));S.reqs.push(r);
   r.doorIds.forEach(id=>{const d=door(id);if(!d)return;d.history.unshift({ts:r.ts,user:r.by,kind:r.kind==='mangel'?'change':'note',text:`${REQ_KIND[r.kind]} gemeldet: ${r.text}`});});
   touch();return r;
 }
 function reqSheet(ids,kind){
-  const ds=ids.map(door).filter(Boolean),d=ds[0],s=idx().project.get(d.projectId)?.service||{};sheetState={photos:[],ids};kind=kind||'mangel';
+  const ds=ids.map(door).filter(Boolean),d=ds[0],s=idx().project.get(d.projectId)?.service||{};sheetState={photos:[],ids};kind=kind||'mangel';const pr=idx().project.get(d.projectId),kinds=Object.entries(REQ_KIND).filter(([k])=>k!=='pruefung'||(!ui.pub&&auditor(pr)&&can('team',pr)));
   openSheet(`<h2>${ds.length>1?`Wartung für ${ds.length} Türen anfragen`:'Zu dieser Tür melden'}</h2><p class="sub">${ds.length>1?esc(ds.slice(0,8).map(x=>x.nr).join(', '))+(ds.length>8?' …':''):`<span class="nr">${esc(d.nr)}</span> · ${esc([d.name,d.floor,d.room].filter(Boolean).join(' · '))}`}${s.firm?`<br>Geht an ${esc(s.firm)}${s.phone?`, Tel. ${esc(s.phone)}`:''}`:''}</p>
-    <form id="reqForm" class="form" autocomplete="off"><div class="kinds" style="grid-column:1/-1">${Object.entries(REQ_KIND).map(([k,l])=>`<label><input type="radio" name="rk" value="${k}" ${k===kind?'checked':''}><span>${l}</span></label>`).join('')}</div>
+    <form id="reqForm" class="form" autocomplete="off"><div class="kinds" style="grid-column:1/-1">${kinds.map(([k,l])=>`<label><input type="radio" name="rk" value="${k}" ${k===kind?'checked':''}><span>${l}</span></label>`).join('')}</div>
     <div class="field" style="grid-column:1/-1"><label for="rq_text">Worum geht es?</label><textarea id="rq_text" required placeholder="z. B. Tür fällt nicht mehr ins Schloss">${kind==='wartung'?'Bitte Wartung einplanen.':''}</textarea></div>
     ${ui.pub?`<div class="field"><label for="rq_by">Dein Name</label><input id="rq_by" required></div><div class="field"><label for="rq_contact">Telefon oder E-Mail für Rückfragen</label><input id="rq_contact"></div>`:`<div class="field"><label for="rq_date">Wunschtermin</label><input id="rq_date" type="date" min="${today()}"></div>`}
     <div class="files" id="enPhotos" style="grid-column:1/-1">${photoAdd('entry')}</div>
     <div class="formbar" style="grid-column:1/-1"><button type="button" class="btn ghost" data-act="closeSheet">Abbrechen</button><button class="btn primary" type="submit">Meldung eintragen</button></div></form><p class="note" style="margin-top:12px">Vorführversion: Die Meldung erscheint in den Vorgängen auf diesem Gerät, es wird nichts verschickt.</p>`,'Melden');
 }
 function reqDetail(r){
-  const p=idx().project.get(r.projectId),firm=can('firm',p),ds=r.doorIds.map(door).filter(Boolean),d=ds[0],notes=r.notes.filter(n=>firm||!n.intern);
+  const p=idx().project.get(r.projectId),firm=r.kind==='pruefung'?r.to===me().id:can('firm',p),ds=r.doorIds.map(door).filter(Boolean),d=ds[0],notes=r.notes.filter(n=>firm||!n.intern);
   const its=d?itemsOfDoor(d).slice(0,4):[],z=d?docsOfDoor(d).find(o=>o.doc.cat==='zulassung')?.doc:null;
   openSheet(`<p class="sub" style="margin:0">Vorgang ${r.no} · ${esc(p?.name||'')}</p><h2>${esc(r.text)}</h2>
     <ol class="steps">${Object.entries(REQ_STATE).map(([k,l])=>{const o=Object.keys(REQ_STATE),n=o.indexOf(r.state),i=o.indexOf(k);return `<li class="${i<n||r.state==='erledigt'?'done':i===n?'now':''}">${l}</li>`;}).join('')}</ol>
@@ -555,7 +564,7 @@ function reqDetail(r){
     <form id="reqNote" data-id="${r.id}" autocomplete="off" style="margin-top:12px"><div class="field"><label for="rn_text">Antwort oder Notiz</label><textarea id="rn_text" required></textarea></div><div class="formbar" style="margin-top:8px">${firm?'<label class="tick"><input type="checkbox" id="rn_int"> interne Notiz</label><span class="spacer"></span>':''}<button class="btn" type="submit">Eintragen</button></div></form>
     ${firm&&r.state!=='erledigt'?`<h3>Bearbeiten</h3><div class="btnrow">${r.state==='neu'?`<input type="date" id="rq_termin" value="${r.date||''}" min="${today()}" aria-label="Termin"><button class="btn primary" data-act="reqStep" data-id="${r.id}">Annehmen</button>`:`<button class="btn primary" data-act="reqStep" data-id="${r.id}">Als erledigt melden</button>`}</div>`:''}`,'Vorgang');
 }
-function reqList(){const ps=new Set(myProjects().map(p=>p.id));return S.reqs.filter(r=>ps.has(r.projectId)).sort((a,b)=>a.ts<b.ts?1:-1);}
+function reqList(){const ps=new Set(myProjects().map(p=>p.id));return S.reqs.filter(r=>ps.has(r.projectId)&&(r.by===me().name||!isTenant(idx().project.get(r.projectId)))).sort((a,b)=>a.ts<b.ts?1:-1);}
 function reqView(){
   const all=reqList(),firm=myProjects().some(p=>can('firm',p)),cols=Object.keys(REQ_STATE);
   const card=r=>{const d=door(r.doorIds[0]),p=idx().project.get(r.projectId),its=d&&r.kind==='mangel'?itemsOfDoor(d).slice(0,2):[];return `<button class="rcard" data-act="openReq" data-id="${r.id}"><span class="rtop"><span class="badge ${r.kind==='mangel'?'due':r.kind==='wartung'?'dc-zulassung':''}">${REQ_KIND[r.kind]}</span><span class="r2 num">${fmtDate(r.ts)}</span></span><b>${esc(r.text)}</b><span class="r2"><span class="nr">${esc(d?.nr||'')}</span> ${r.doorIds.length>1?`und ${r.doorIds.length-1} weitere`:esc([d?.floor,d?.room].filter(Boolean).join(' · '))}</span><span class="r2">${esc(p?.name||'')} · ${esc(r.by)}${r.date?` · Termin ${fmtDate(r.date)}`:''}</span>${its.length?`<span class="r2 rparts">${its.map(i=>esc(i.name)).join(', ')}</span>`:''}</button>`;};
@@ -563,38 +572,10 @@ function reqView(){
     <div class="board">${cols.map(k=>{const l=all.filter(r=>r.state===k);return `<section><h3><span class="tag rq-${k}">${REQ_STATE[k]}</span><span class="num muted">${l.length}</span></h3>${l.slice(0,30).map(card).join('')||'<p class="pempty">Nichts offen.</p>'}</section>`;}).join('')}</div></div>`;
 }
 
-/* ---------- Start: Tür finden ---------- */
-const HOME=[['find','Tür finden','search'],['req','Vorgänge','inbox'],['proj','Nach Projekten','byproj'],['total','Gesamt','home']];
-function homeSeg(){return `<div class="seg dviewseg" role="group" aria-label="Startseite">${HOME.map(([k,l])=>`<button data-act="dashView" data-k="${k}" aria-pressed="${ui.dview===k}">${l}</button>`).join('')}</div>`;}
+/* ---------- Tür suchen ---------- */
 function remember(id){let l=[];try{l=JSON.parse(lsGet('dk.recent')||'[]');}catch(e){}lsSet('dk.recent',JSON.stringify([id,...l.filter(x=>x!==id)].slice(0,8)));}
-function findView(){
-  return `<div class="find"><div class="fhead">${homeSeg()}<h2>Welche Tür brauchst du?</h2>
-    <label class="search xl">${ICON.search}<input id="fq" type="search" placeholder="Tür-Nr., Raum, Türcode, Bauteil …" value="${esc(ui.fq)}" autocomplete="off" aria-label="Tür suchen"></label>
-    <div class="fbtns"><button class="btn primary" data-act="scan">${ICON.qr}Code scannen</button></div></div><div id="findBody">${findBody()}</div></div>`;
-}
-function doorRowBtn(d,withP){const rq=openReqs(d).length,nd=nextDuty(d),late=nd&&inUse(d)&&daysUntil(nd.next)<0;return `<button class="frow" data-act="openAny" data-id="${d.id}"><span class="nr">${esc(d.nr)}</span><span class="rt"><b>${esc(d.name||'Ohne Bezeichnung')}</b><br><span class="r2">${esc([d.floor,d.room,withP?idx().project.get(d.projectId)?.name:''].filter(Boolean).join(' · '))}</span></span><span class="badges">${needsZul(d)?`<span class="badge fire">${esc(d.fire)}</span>`:''}${rq?`<span class="badge due">${plural(rq,'Meldung','Meldungen')}</span>`:late?'<span class="badge due">Prüfung fällig</span>':''}</span></button>`;}
-function findBody(){
-  const ps=myProjects(),ids=new Set(ps.map(p=>p.id)),q=ui.fq.trim().toLowerCase();
-  if(!ps.length)return '<div class="empty"><h3>Kein Projekt freigegeben</h3>Die Projektleitung vergibt den Zugang.</div>';
-  if(q){
-    const w=q.split(/\s+/),hit=S.doors.filter(d=>!d.archived&&ids.has(d.projectId)&&w.every(x=>doorText(d).includes(x))).sort((a,b)=>(doorText(b).startsWith(q)-doorText(a).startsWith(q))||byNr(a,b));
-    return `<section class="fsec"><h3>${plural(hit.length,'Tür','Türen')} gefunden</h3><div class="flist">${hit.slice(0,30).map(d=>doorRowBtn(d,true)).join('')||'<p class="pempty">Prüfe die Nummer oder suche nach dem Raum.</p>'}</div>${hit.length>30?`<p class="muted">Die ersten 30 werden gezeigt. Mehr Suchwörter grenzen ein, z. B. „T30 OG“.</p>`:''}</section>`;
-  }
-  let rec=[];try{rec=JSON.parse(lsGet('dk.recent')||'[]').map(door).filter(d=>d&&!d.archived&&ids.has(d.projectId)).slice(0,4);}catch(e){}
-  const all=S.doors.filter(d=>!d.archived&&ids.has(d.projectId)&&inUse(d)),late=[],soon=[];all.forEach(d=>{const n=nextDuty(d);if(!n)return;const k=daysUntil(n.next);k<0?late.push(d):k<=30&&soon.push(d);});
-  const nr=reqList().filter(r=>r.state==='neu');
-  return `<section class="fsec"><h3>Projekte</h3><div class="pgrid">${ps.map(p=>{const n=(idx().byProject.get(p.id)||[]).length,pl=S.plans.filter(x=>x.projectId===p.id&&!x.archived);return `<article class="pcard2">${pl[0]?`<button class="pthumb" data-act="goPlan" data-id="${p.id}" aria-label="Plan von ${esc(p.name)}"><img src="${pl[0].src}" alt=""></button>`:`<span class="pthumb none">Noch kein Plan</span>`}<div class="pc"><b>${esc(p.name)}</b><span class="r2">${esc(p.place||'')}</span><span class="r2">${PHASES[p.phase]} · ${plural(n,'Tür','Türen')} · ${roleLabel(p)}</span><div class="btnrow"><button class="btn" data-act="goPlan" data-id="${p.id}">${ICON.plan}Plan</button><button class="btn" data-act="goList" data-id="${p.id}">${ICON.list}Türliste</button></div></div></article>`;}).join('')}</div></section>
-    <section class="fsec duo"><div><h3>Steht an</h3><div class="flist"><button class="frow" data-act="dashView" data-k="req"><b class="big num">${nr.length}</b><span class="rt">neue Meldungen</span></button><button class="frow" data-act="dashView" data-k="total"><b class="big num ${late.length?'late':''}">${late.length}</b><span class="rt">Türen mit überfälliger Prüfung</span></button><button class="frow" data-act="dashView" data-k="total"><b class="big num">${soon.length}</b><span class="rt">Türen in den nächsten 30 Tagen</span></button></div></div>
-    <div><h3>Zuletzt geöffnet</h3><div class="flist">${rec.map(d=>doorRowBtn(d,true)).join('')||'<p class="pempty">Noch keine.</p>'}</div></div></section>`;
-}
-
+function doorRowBtn(d,withP){const rq=openReqs(d).length,nd=nextDuty(d),late=nd&&inUse(d)&&daysUntil(nd.next)<0;return `<button class="frow" data-act="${ui.report?'reportDoor':'openAny'}" data-id="${d.id}"><span class="nr">${esc(d.nr)}</span><span class="rt"><b>${esc(d.name||'Ohne Bezeichnung')}</b><br><span class="r2">${esc([d.floor,d.room,withP?idx().project.get(d.projectId)?.name:''].filter(Boolean).join(' · '))}</span></span><span class="badges">${needsZul(d)?`<span class="badge fire">${esc(d.fire)}</span>`:''}${rq?`<span class="badge due">${plural(rq,'Meldung','Meldungen')}</span>`:late?'<span class="badge due">Prüfung fällig</span>':''}</span></button>`;}
 /* ---------- Kopf, Navigation, Listen ---------- */
-function firstView(){ui.tab=PHASE_VIEWS[phase()][0];ui.pane=PHASE_PANES[phase()][0];}
-function fixView(){
-  if(!proj()||!member()){const l=myProjects();if(l.length)S.currentProjectId=l[0].id;}
-  if(ui.tab!=='home'&&!VIEWS[ui.tab])ui.tab=PHASE_VIEWS[phase()][0];
-  if(!PHASE_PANES[phase()].includes(ui.pane))ui.pane=PHASE_PANES[phase()][0];
-}
 function renderHeader(){
   const p=proj(),u=me();
   $('#projBtn').innerHTML=ui.tab==='home'?`<span class="pn"><span>doorku</span>${ICON.chev}</span><span class="ps">${plural(myProjects().length,'Projekt','Projekte')}</span>`:`<span class="pn"><span>${esc(p.name)}</span>${ICON.chev}</span><span class="ps">${esc([p.place,PHASES[p.phase]].filter(Boolean).join(' · '))}</span>`;
@@ -604,7 +585,7 @@ function renderBottom(){
   let h=installHint()||'';
   if(!isWide()){
     const nav=(items,l)=>`<nav class="bottomnav" aria-label="${l}" style="grid-template-columns:repeat(${items.length},1fr)">${items.map(([k,t,i,cur,act])=>`<button class="navbtn" data-act="${act}" data-k="${k}" ${cur?'aria-current="page"':''}><span class="ni">${ICON[i]}</span>${t}</button>`).join('')}</nav>`;
-    h+=ui.tab==='home'?nav(HOME.map(([k,l,i])=>[k,k==='proj'?'Projekte':l,i,ui.dview===k,'dashView']),'Startseite'):nav([['home','Start','home',false,'home'],...PHASE_VIEWS[phase()].map(k=>[k,VIEWS[k],k,ui.tab===k&&!ui.phoneDetail,'tab'])],'Hauptnavigation');
+    h+=ui.tab==='home'?nav(homeNav(),'Startseite'):nav([['home','Start','home',false,'home'],...pviews().map(k=>[k,VIEWS[k],k,ui.tab===k&&!ui.phoneDetail,'tab'])],'Hauptnavigation');
   }
   $('#bottom').innerHTML=h;
 }
@@ -826,7 +807,7 @@ const SUB={
     m.forEach(c=>addReq({projectId:d.projectId,doorIds:[d.id],text:`${c.g}: „${c.t}“ nicht in Ordnung`}));
     ui.atab='pruefbuch';ui.doorId=d.id;save();closeSheet();render();toast(m.length?`Gespeichert. ${plural(m.length,'Mangel','Mängel')} als Vorgang angelegt.`:'Unterschrieben und gespeichert',3200);
   },
-  reqForm(f){const v=i=>$(i)?.value.trim()||'',d=door(sheetState.ids[0]);const r=addReq({projectId:d.projectId,doorIds:sheetState.ids,kind:f.elements.rk.value,text:v('#rq_text'),date:v('#rq_date'),photo:sheetState.photos?.[0]||'',...(ui.pub?{by:v('#rq_by'),byRole:'ohne Zugang',contact:v('#rq_contact')}:{})});save();closeSheet();render();toast(`Vorgang ${r.no} angelegt`,3000);},
+  reqForm(f){const v=i=>$(i)?.value.trim()||'',d=door(sheetState.ids[0]);const r=addReq({projectId:d.projectId,doorIds:sheetState.ids,kind:f.elements.rk.value,text:v('#rq_text'),date:v('#rq_date'),photo:sheetState.photos?.[0]||'',...(f.elements.rk.value==='pruefung'?{to:auditor(idx().project.get(d.projectId))}:{}),...(ui.pub?{by:v('#rq_by'),byRole:'ohne Zugang',contact:v('#rq_contact')}:{})});if(ui.report){ui.report=false;ui.fq='';}save();closeSheet();render();toast(`Vorgang ${r.no} angelegt`,3000);},
   reqNote(f){const r=S.reqs.find(x=>x.id===f.dataset.id),intern=!!$('#rn_int')?.checked;r.notes.push({ts:nowIso(),user:me().name,text:$('#rn_text').value.trim(),intern});save();render();reqDetail(r);},
   talkForm(){const d=door(ui.doorId),s=$('#tk_scope').value,ds=s==='type'?doorsOf().filter(x=>x.type===d.type&&x.fire===d.fire):s==='floor'?doorsOf().filter(x=>x.floor===d.floor):[d];const t={id:uid(),projectId:proj().id,title:$('#tk_title').value.trim(),text:$('#tk_text').value.trim(),people:$('#tk_people').value.trim(),date:$('#tk_date').value,state:$('#tk_state').value,docId:$('#tk_doc').value,doorIds:ds.map(x=>x.id),user:me().name,ts:nowIso()};S.talks.push(t);ds.forEach(x=>log(x,'note',`Absprache: ${t.title}`));save();closeSheet();render();toast(`Absprache für ${plural(ds.length,'Tür','Türen')} festgehalten`);},
   swapForm(f){
@@ -852,5 +833,6 @@ document.addEventListener('change',e=>{
   if(t.id==='planSel'){ui.planId=t.value;ui.ticketId=null;ui.zoom=1;render();}
   if(t.id==='lbFloor'){sheetState={floor:t.value};labelsSheet();}
   if(t.id==='sw_pick')document.querySelectorAll('.sw-new').forEach(x=>x.hidden=t.value!=='new');
-  if(t.dataset?.member){const m=proj().members.find(x=>x.id===t.dataset.member);if(!m)return;if(m.id===me().id&&!ROLES[t.value].team){toast('Dir selbst kannst du das Verwalten der Zugänge nicht nehmen',3200);teamSheet();return;}m.role=t.value;RIGHTS.forEach(([k])=>delete m[k]);save();teamSheet();sheetState.dirty=true;}
+  if(t.dataset?.member){const m=proj().members.find(x=>x.id===t.dataset.member);if(!m)return;if(m.id===me().id&&!ROLES[t.value].team&&!ROLES[m.role2]?.team){toast('Dir selbst kannst du das Verwalten der Zugänge nicht nehmen',3200);teamSheet();return;}m.role=t.value;if(m.role2===m.role)delete m.role2;RIGHTS.forEach(([k])=>delete m[k]);save();teamSheet();sheetState.dirty=true;}
+  if(t.dataset?.member2){const m=proj().members.find(x=>x.id===t.dataset.member2);if(!m)return;if(m.id===me().id&&!t.value&&!ROLES[m.role].team){toast('Dir selbst kannst du das Verwalten der Zugänge nicht nehmen',3200);teamSheet();return;}if(t.value)m.role2=t.value;else delete m.role2;save();teamSheet();sheetState.dirty=true;}
 });
